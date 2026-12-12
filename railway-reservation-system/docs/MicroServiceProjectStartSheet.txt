@@ -1,0 +1,149 @@
+IRCTC MICROSERVICES - GITHUB CODESPACES STARTUP GUIDE
+=====================================================
+
+PROJECT ROOT
+/workspaces/spring-boot-practice/railway-reservation-system
+
+SERVICES
+Train Service       http://localhost:8081
+Inventory Service   http://localhost:8082
+Booking Service     http://localhost:8083
+PostgreSQL          localhost:5432
+Kafka               localhost:9092
+Kafka topic         booking-created
+
+1. OPEN CODESPACES AND NAVIGATE TO PROJECT
+-------------------------------------------
+Open Terminal > New Terminal.
+
+cd /workspaces/spring-boot-practice/railway-reservation-system
+pwd
+ls
+
+'cd' changes directory, 'pwd' shows current directory, and 'ls' lists files.
+
+2. START POSTGRESQL AND KAFKA (TERMINAL 1)
+------------------------------------------
+docker compose config --quiet
+docker compose up -d
+docker ps
+
+'config --quiet' validates Compose YAML.
+'up -d' starts containers in the background.
+'docker ps' lists running containers.
+
+Expected: railway-postgres and railway-kafka are Up.
+If not, inspect:
+
+docker logs --tail 50 railway-postgres
+docker logs --tail 50 railway-kafka
+
+3. VERIFY POSTGRESQL
+--------------------
+docker exec railway-postgres pg_isready -U postgres
+docker exec railway-postgres psql -U postgres -c "\l"
+
+Expected databases: traindb, inventorydb, bookingdb.
+
+Inspect project data without entering psql:
+
+docker exec railway-postgres psql -U postgres -d traindb -c "SELECT * FROM trains;"
+docker exec railway-postgres psql -U postgres -d inventorydb -c "SELECT * FROM seat_inventory;"
+docker exec railway-postgres psql -U postgres -d bookingdb -c "SELECT * FROM bookings;"
+
+For interactive psql:
+docker exec -it railway-postgres psql -U postgres -d inventorydb
+Then use \dt (tables), \d seat_inventory (columns), SELECT * FROM seat_inventory; (rows), and \q (exit).
+
+4. VERIFY KAFKA
+---------------
+docker exec railway-kafka /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092
+docker exec railway-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+
+Expected topic: booking-created.
+
+Optional: watch events in a separate terminal:
+docker exec -it railway-kafka bash
+/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic booking-created --from-beginning --group booking-debug-fresh
+
+Use a new group name for a fresh read of retained messages. Ctrl+C stops the console consumer; 'exit' leaves the container shell.
+
+5. START TRAIN SERVICE (TERMINAL 2)
+-----------------------------------
+cd /workspaces/spring-boot-practice/railway-reservation-system/train-service
+mvn spring-boot:run
+
+Wait for 'Started TrainServiceApplication'. Keep terminal open.
+
+6. START INVENTORY SERVICE (TERMINAL 3)
+---------------------------------------
+cd /workspaces/spring-boot-practice/railway-reservation-system/inventory-service
+mvn spring-boot:run
+
+Wait for 'Started InventoryServiceApplication'. Keep terminal open.
+
+7. START BOOKING SERVICE (TERMINAL 4)
+-------------------------------------
+cd /workspaces/spring-boot-practice/railway-reservation-system/booking-service
+mvn spring-boot:run
+
+Wait for 'Started BookingServiceApplication'. Keep terminal open.
+
+8. VERIFY ALL APIS (TERMINAL 5)
+-------------------------------
+curl http://localhost:8081/api/trains
+curl http://localhost:8082/inventory/1
+curl http://localhost:8083/booking
+
+Expected: JSON train list, inventory record for train 1, and JSON booking list.
+An empty train/booking list means the API works but has no rows.
+If an endpoint fails, inspect its service terminal before changing data.
+
+9. STOP SERVICES SAFELY
+-----------------------
+In each Spring Boot terminal press Ctrl+C.
+From the project root, stop infrastructure without removing containers:
+
+cd /workspaces/spring-boot-practice/railway-reservation-system
+docker compose stop
+
+Restart existing infrastructure later with:
+docker compose start
+
+If containers do not exist, use: docker compose up -d
+
+CAUTION: Do not run 'docker compose down -v' unless you intentionally want to delete managed volumes. Back up PostgreSQL before recreating its container or changing volume mounts. A new named volume does not automatically migrate old container data.
+
+BACKUP COMMAND (WHEN POSTGRESQL IS RUNNING)
+------------------------------------------
+cd /workspaces/spring-boot-practice/railway-reservation-system
+docker exec railway-postgres pg_dumpall -U postgres > railway_backup.sql
+ls -lh railway_backup.sql
+
+10. QUICK START CHEAT SHEET
+---------------------------
+Terminal 1:
+cd /workspaces/spring-boot-practice/railway-reservation-system
+docker compose up -d
+docker ps
+
+Terminal 2:
+cd /workspaces/spring-boot-practice/railway-reservation-system/train-service
+mvn spring-boot:run
+
+Terminal 3:
+cd /workspaces/spring-boot-practice/railway-reservation-system/inventory-service
+mvn spring-boot:run
+
+Terminal 4:
+cd /workspaces/spring-boot-practice/railway-reservation-system/booking-service
+mvn spring-boot:run
+
+Terminal 5:
+curl http://localhost:8081/api/trains
+curl http://localhost:8082/inventory/1
+curl http://localhost:8083/booking
+
+NEXT DEVELOPMENT MILESTONE
+--------------------------
+Verify JSON BookingCreatedEvent in Kafka; create Notification Service; implement idempotent JSON consumer, offset acknowledgment, retries and Dead Letter Topic; later Transactional Outbox, Payment Service and Saga.
