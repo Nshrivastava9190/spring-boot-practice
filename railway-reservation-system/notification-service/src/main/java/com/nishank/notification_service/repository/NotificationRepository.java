@@ -1,0 +1,8 @@
+package com.nishank.notification_service.repository;
+
+import com.nishank.notification_service.entity.Notification;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface NotificationRepository
+        extends JpaRepository<Notification, Long> {
+}
